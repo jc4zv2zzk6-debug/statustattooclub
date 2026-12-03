@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="STATUS">
+<title>STATUS CLUB</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f5f5;color:#111;font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif}
+main{max-width:600px;margin:auto;padding:18px}
+header{background:#00bfff;color:white;padding:36px 15px;text-align:center;border-radius:20px}
+h1{font-size:34px;margin:0;font-weight:900;letter-spacing:-1px}
+header p{font-size:11px;letter-spacing:2px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{background:white;border:1px solid #ddd;border-radius:16px;padding:20px;min-height:120px;cursor:pointer}
+.tile:last-child{grid-column:span 2}
+.symbol{font-size:26px;color:#00bfff;margin-bottom:12px}
+small{display:block;color:#777;margin-top:7px}
+button,input,textarea,select{font:inherit}
+button{border:0;border-radius:10px;padding:12px;background:#00bfff;color:#111;font-weight:600;cursor:pointer}
+input,textarea,select{width:100%;padding:12px;border:1px solid #ddd;border-radius:10px;margin:5px 0;background:white}
+textarea{min-height:90px}
+.entry{background:white;border:1px solid #ddd;border-radius:14px;padding:14px;margin:12px 0}
+.entry img{width:100%;border-radius:8px;margin-top:8px}
+.entry p{white-space:pre-wrap;overflow-wrap:anywhere}
+.feed{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:15px 0}
+.post{aspect-ratio:3/4;background:#e6e6e6;position:relative;display:grid;place-items:center;overflow:hidden;cursor:pointer}
+.post img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+.post span{position:absolute;top:5px;left:5px;background:#0009;color:white;padding:4px;font-size:10px}
+.selected{outline:3px solid #00bfff;outline-offset:-3px}
+footer{text-align:center;font-size:10px;letter-spacing:2px;margin:30px 0;color:#777}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin:15px 0}
+.danger{background:#eee;color:#a22}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>STATUS CLUB</h1>
+<p>CREATIVE HQ / MILANO</p>
+</header>
+<div id="app"></div>
+<footer>WE'RE NOT HERE TO PLAY.</footer>
+</main>
+<script>
+const sections=[
+['Instagram','Organizza il feed','▦'],
+['Archivio','Foto e grafiche','▧'],
+['Progetti','Idee e annotazioni','◇'],
+['Pubblicazioni','Calendario contenuti','▣'],
+['Ambassador','Persone e collaborazioni','♧'],
+['To-do','Cose da fare','✓'],
+['Merch','Design e produzione','♢']
+];
+const app=document.getElementById('app');
+let data={};
+try{data=JSON.parse(localStorage.getItem('status-club-v1')||'{}')}catch(e){}
+let current='',editing=-1,swap=false,selected=-1;
+function save(){
+try{localStorage.setItem('status-club-v1',JSON.stringify(data));return true}
+catch(e){alert('Memoria piena. Esporta un backup e libera spazio.');return false}
+}
+function esc(s){
+return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+}
+function home(){
+current='';
+app.innerHTML='<p>Il tuo spazio creativo</p><div class="grid">'+sections.map((s,i)=>`<div class="tile" onclick="openSection(${i})"><div class="symbol">${s[2]}</div><b>${s[0]}</b><small>${s[1]}</small></div>`).join('')+'</div><div class="bar"><button onclick="backup()">Esporta backup</button><button onclick="restore()">Importa backup</button></div>';
+}
+function openSection(i){
+current=sections[i][0];editing=-1;swap=false;selected=-1;render()
+}
+function render(){
+app.innerHTML=`<div class="bar"><button onclick="home()">← Home</button></div><h2>${current}</h2>`;
+if(current==='Instagram'){feed();return}
+let items=data[current]||[];
+let ordered=items.map((v,i)=>({v,i}));
+if(current==='Pubblicazioni')ordered.sort((a,b)=>(a.v.date||'9999').localeCompare(b.v.date||'9999'));
+app.innerHTML+=`<button onclick="form(-1)">＋ Aggiungi</button><div id="form"></div>`;
+ordered.forEach(({v,i})=>{
+app.innerHTML+=`<div class="entry"><b>${esc(v.title)}</b>${v.done?' ✓':''}<small>${esc(v.date)} ${esc(v.status)}</small><p>${esc(v.notes)}</p>${v.cost?'Costo: '+esc(v.cost)+' €':''}${v.extra?'<p>'+esc(v.extra)+'</p>':''}${(v.photos||[]).map(p=>`<img src="${esc(p)}">`).join('')}<div class="bar"><button onclick="form(${i})">Modifica</button>${current==='To-do'?`<button onclick="toggle(${i})">✓</button>`:''}<button class="danger" onclick="removeItem(${i})">Elimina</button></div></div>`
+})
+}
+function form(i){
+editing=i;
+let v=(data[current]||[])[i]||{};
+document.getElementById('form').innerHTML=`<div class="entry"><input id="title" placeholder="Titolo" value="${esc(v.title)}"><textarea id="notes" placeholder="Annotazioni">${esc(v.notes)}</textarea><label>Data / scadenza</label><input type="date" id="date" value="${esc(v.date)}"><select id="status">${['Idea','Da fare','In lavorazione','Completato'].map(s=>`<option ${v.status===s?'selected':''}>${s}</option>`).join('')}</select><input id="cost" type="number" min="0" placeholder="Costo / budget €" value="${esc(v.cost)}"><textarea id="extra" placeholder="Link, contatti, taglie, quantità">${esc(v.extra)}</textarea><label>Aggiungi immagini</label><input id="photos" type="file" accept="image/*" multiple><button onclick="storeItem()">Salva</button></div>`;
+document.getElementById('form').scrollIntoView();
+}
+function readPhoto(file){
+return new Promise((resolve,reject)=>{
+let reader=new FileReader();
+reader.onerror=reject;
+reader.onload=()=>{
+let img=new Image();
+img.onerror=reject;
+img.onload=()=>{
+let canvas=document.createElement('canvas');
+let scale=Math.min(1,900/Math.max(img.width,img.height));
+canvas.width=Math.max(1,img.width*scale);
+canvas.height=Math.max(1,img.height*scale);
+canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+resolve(canvas.toDataURL('image/jpeg',0.72))
+};
+img.src=reader.result
+};
+reader.readAsDataURL(file)
+})
+}
+async function storeItem(){
+let get=id=>document.getElementById(id).value;
+let list=data[current]||[];
+let old=list[editing]||{};
+let v={title:get('title'),notes:get('notes'),date:get('date'),status:get('status'),cost:get('cost'),extra:get('extra'),done:old.done||false,photos:[...(old.photos||[])]};
+if(!v.title.trim()){alert('Inserisci un titolo');return}
+try{
+for(let f of document.getElementById('photos').files)v.photos.push(await readPhoto(f));
+}catch(e){alert('Immagine non supportata');return}
+let next=[...list];
+if(editing<0)next.push(v);else next[editing]=v;
+data[current]=next;
+if(save())render();else data[current]=list
+}
+function removeItem(i){
+if(confirm('Eliminare questo elemento?')){
+data[current].splice(i,1);save();render()
+}}
+function toggle(i){
+data[current][i].done=!data[current][i].done;save();render()
+}
+function feed(){
+if(!data.Instagram)data.Instagram=Array(10).fill(null);
+app.innerHTML+=`<div class="bar"><button onclick="swap=false;selected=-1;render()">＋ Foto</button><button onclick="swap=true;selected=-1;render()">⇄ Sposta</button><button onclick="addPost()">＋ Post</button></div><small>${swap?'Seleziona due post da scambiare':'Tocca un post per inserire una foto'}</small><div class="feed">${data.Instagram.map((p,i)=>`<div class="post ${selected===i?'selected':''}" onclick="choosePost(${i})">${p?`<img src="${esc(p)}">`:'＋'}<span>POST ${data.Instagram.length-i}</span></div>`).join('')}</div>`;
+}
+function addPost(){data.Instagram.unshift(null);save();render()}
+function choosePost(i){
+if(swap){
+if(selected<0)selected=i;
+else{[data.Instagram[i],data.Instagram[selected]]=[data.Instagram[selected],data.Instagram[i]];selected=-1;save()}
+render();return
+}
+if(data.Instagram[i]&&confirm('Vuoi rimuovere questa foto? Premi Annulla per sostituirla.')){
+data.Instagram[i]=null;save();render();return
+}
+let input=document.createElement('input');
+input.type='file';input.accept='image/*';
+input.onchange=async()=>{
+if(!input.files[0])return;
+let old=data.Instagram[i];
+try{data.Instagram[i]=await readPhoto(input.files[0]);if(!save())data.Instagram[i]=old;render()}catch(e){alert('Immagine non supportata')}
+};
+input.click()
+}
+function backup(){
+let a=document.createElement('a');
+a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
+a.download='status-backup.json';a.click()
+}
+function restore(){
+let input=document.createElement('input');input.type='file';input.accept='.json';
+input.onchange=async()=>{
+try{
+let imported=JSON.parse(await input.files[0].text());
+if(!imported||typeof imported!=='object'||Array.isArray(imported))throw Error();
+if(confirm('Sostituire i dati attuali con il backup?')){
+let old=data;data=imported;if(!save())data=old;home()
+}
+}catch(e){alert('Backup non valido')}
+};input.click()
+}
+home();
+</script>
+</body>
+</html>
